@@ -9,6 +9,18 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from Hegotá an account without ECDSA authority stays so over every transaction, block and chain (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
+  `EcdsaRetired` (`Execution/Proofs/Evm/Call/EcdsaRetired.lean`, new) states that its code is neither empty nor an indicator of EIP-7702.
+  Every gate of an ECDSA key refuses such an account: `checkSender_ne_ok_of_ecdsaRetired` and `authorityAccepts_of_ecdsaRetired` (`Transactions/EcdsaDisabled.lean`), `output_checkSignerCode_of_ecdsaRetired`, and `EcdsaRetired.codeHash_ne` for the default code of EIP-8141.
+  The three theorems on indicators of EIP-7851 in `EcdsaDisabled.lean` keep their statements, and follow from them through `ecdsaRetired_of_isEcdsaDisabledDelegation`.
+  `EcdsaDisabled.ecdsaRetired` (`EcdsaDisabledKept.lean`) gives the property to a disabled key.
+  `RetiredInvariant` holds it with the hashes of the codes and the pending code hash of the account (`Evm/Call/EcdsaRetiredKept.lean`, new).
+  `RetiredInvariant.processMessage` and `RetiredInvariant.processCreateMessage` keep it over every call and creation.
+  `RetiredInvariant.processTransaction` and `RetiredInvariant.processFrameTransaction` keep it over every transaction (`Transactions/EcdsaRetiredKept.lean`, new).
+  `RetiredInvariant.systemCall` and `RetiredInvariant.stateTransition` keep it over every system call and block (`Blocks/EcdsaRetiredKept.lean`, new).
+  `BlockChain.Reaches.ecdsaRetired` carries the property to every state that a chain reaches.
+  The proofs assume that the codes of the first state have their hashes, `IndicatorsApartIn` and `IndicatorsNotEmpty`.
+
 - In Lean on the PQ branch, the secp256k1 protocol verifier of [EIP-8141 at d44d2fd4](https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8141.md#protocol-verifiers) is characterized exactly, and every signature from signing proves its claim (part of [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   `secp256k1Verifier_eq_true_iff` (`Execution/Proofs/Evm/Secp256k1Verifier.lean`, new): a proof `v ‖ r ‖ s` is accepted exactly when it has 65 bytes, `v ≤ 1`, `s` is low, ECDSA verifies `(r, s)` under a point whose address is the key, and the point `R` that verification rebuilds is `(r, y)` with `y` of parity `v`.
   `proveWithProtocolVerifier_secp256k1_of_recover`, `_of_verify` (for every `r` with `p ≤ r + n`, under one of the two ids) and `_of_sign` give the claim once the gas covers 3000.

@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Evm.Call.MessageCall
 public import EthLib.Execution.Proofs.Evm.Call.Delegation
+public import EthLib.Execution.Proofs.Evm.Call.EcdsaRetired
 public import EthLib.Execution.Transactions.Authorization
 public import EthLib.Execution.Transactions.Inclusion
 
@@ -35,29 +36,14 @@ open EthLib.Execution.State
 
 /-! ## Transactions -/
 
-/-- The code under the code hash of an account whose code is an indicator is not empty.
-
-So that code hash is not the hash of the empty code. -/
-private theorem codeHash_ne_of_getCode {state : TransactionState} {address : Address}
-    {code : ByteArray} (hcode : state.getCode (state.getAccount address).codeHash = .ok code)
-    (hsize : code.size = DELEGATION_SIZE) :
-    (state.getAccount address).codeHash ≠ EMPTY_CODE_HASH := by
-  intro he
-  rw [he] at hcode
-  simp only [TransactionState.getCode, ↓reduceIte, Except.ok.injEq] at hcode
-  subst hcode
-  simp [DELEGATION_SIZE] at hsize
-
-/-- A transaction signed by an account whose code is an indicator of EIP-7851 fails its check.
+/-- A transaction signed by an account without ECDSA authority fails its check.
 
 The check of the sender fails, whatever the nonce and the balance. -/
-theorem checkSender_ne_ok_of_isEcdsaDisabledDelegation {fork : Fork} {state : TransactionState}
-    {sender : Address} {tx : Transaction} {code : ByteArray}
-    (hcode : state.getCode (state.getAccount sender).codeHash = .ok code)
-    (hd : isEcdsaDisabledDelegation code = true) (skipNonce : Bool) :
+theorem checkSender_ne_ok_of_ecdsaRetired {fork : Fork} {state : TransactionState}
+    {sender : Address} {tx : Transaction} (retired : EcdsaRetired state sender) (skipNonce : Bool) :
     checkSender fork state sender tx true skipNonce ≠ .ok () := by
-  have hne := codeHash_ne_of_getCode hcode (size_of_isEcdsaDisabledDelegation hd)
-  have hv := isValidDelegation_eq_false_of_isEcdsaDisabledDelegation hd
+  have hne := retired.codeHash_ne
+  obtain ⟨code, hcode, -, hv⟩ := retired
   intro h
   unfold checkSender at h
   dsimp only at h
@@ -85,18 +71,33 @@ theorem checkSender_ne_ok_of_isEcdsaDisabledDelegation {fork : Fork} {state : Tr
     obtain ⟨c, hc, h⟩ := Base.bind_ok_iff.mp h
     exact last c hc h
 
+/-- A transaction signed by an account whose code is an indicator of EIP-7851 fails its check.
+
+The check of the sender fails, whatever the nonce and the balance. -/
+theorem checkSender_ne_ok_of_isEcdsaDisabledDelegation {fork : Fork} {state : TransactionState}
+    {sender : Address} {tx : Transaction} {code : ByteArray}
+    (hcode : state.getCode (state.getAccount sender).codeHash = .ok code)
+    (hd : isEcdsaDisabledDelegation code = true) (skipNonce : Bool) :
+    checkSender fork state sender tx true skipNonce ≠ .ok () :=
+  checkSender_ne_ok_of_ecdsaRetired (ecdsaRetired_of_isEcdsaDisabledDelegation hcode hd) skipNonce
+
 /-! ## Authorizations -/
+
+/-- An authority without ECDSA authority takes no authorization. -/
+theorem authorityAccepts_of_ecdsaRetired {state : TransactionState} {authority : Address}
+    {auth : Authorization} (retired : EcdsaRetired state authority) :
+    authorityAccepts state authority auth = .ok false := by
+  obtain ⟨code, hcode, hsize, hv⟩ := retired
+  unfold authorityAccepts
+  simp [hcode, hv, hsize, bind, Except.bind, pure, Except.pure]
 
 /-- An authority whose code is an indicator of EIP-7851 takes no authorization. -/
 theorem authorityAccepts_of_isEcdsaDisabledDelegation {state : TransactionState}
     {authority : Address} {auth : Authorization} {code : ByteArray}
     (hcode : state.getCode (state.getAccount authority).codeHash = .ok code)
     (hd : isEcdsaDisabledDelegation code = true) :
-    authorityAccepts state authority auth = .ok false := by
-  have hv := isValidDelegation_eq_false_of_isEcdsaDisabledDelegation hd
-  have hsize := size_of_isEcdsaDisabledDelegation hd
-  unfold authorityAccepts
-  simp [hcode, hv, hsize, DELEGATION_SIZE, bind, Except.bind, pure, Except.pure]
+    authorityAccepts state authority auth = .ok false :=
+  authorityAccepts_of_ecdsaRetired (ecdsaRetired_of_isEcdsaDisabledDelegation hcode hd)
 
 /-! ## ECRECOVER -/
 
@@ -107,34 +108,7 @@ theorem output_checkSignerCode_of_isEcdsaDisabledDelegation {fork : Fork} {Meter
     [GasMeter Meter] {signer : Address} {evm after : Evm fork Meter} {code : ByteArray}
     (hcode : evm.state.getCode (evm.state.getAccount signer).codeHash = .ok code)
     (hd : isEcdsaDisabledDelegation code = true)
-    (h : checkSignerCode signer evm = .ok after) : after.output = .empty := by
-  have hv := isValidDelegation_eq_false_of_isEcdsaDisabledDelegation hd
-  have hsize := size_of_isEcdsaDisabledDelegation hd
-  unfold checkSignerCode at h
-  dsimp only at h
-  split at h
-  · cases h
-    rfl
-  · next paid hpaid =>
-      obtain ⟨c, hc, h⟩ := Base.bind_ok_iff.mp h
-      -- The charge and the access keep the state, so the code read is that of the start.
-      have hs : paid.state = evm.state := by
-        obtain ⟨_, -, hp⟩ := Base.bind_ok_iff.mp hpaid
-        cases hp
-        show (accessAddress evm signer).2.state = evm.state
-        unfold accessAddress
-        split <;> rfl
-      -- A read of an account changes no account and no code.
-      have hr : accountCode (recordAccountRead paid signer) signer =
-          (evm.state.getCode (evm.state.getAccount signer).codeHash).mapError .state := by
-        rw [← hs]
-        rfl
-      rw [hr, hcode] at hc
-      cases hc
-      have hne : code.isEmpty = false := by
-        simp [ByteArray.isEmpty, hsize, DELEGATION_SIZE]
-      simp only [hne, hv, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at h
-      cases h
-      rfl
+    (h : checkSignerCode signer evm = .ok after) : after.output = .empty :=
+  output_checkSignerCode_of_ecdsaRetired (ecdsaRetired_of_isEcdsaDisabledDelegation hcode hd) h
 
 end EthLib.Execution.Transactions

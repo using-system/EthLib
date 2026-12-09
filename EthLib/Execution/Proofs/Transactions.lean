@@ -11,6 +11,7 @@ public import EthLib.Execution.Proofs.Transactions.DeleteMarked
 public import EthLib.Execution.Proofs.Transactions.Deletion
 public import EthLib.Execution.Proofs.Transactions.EcdsaDisabled
 public import EthLib.Execution.Proofs.Transactions.EcdsaDisabledKept
+public import EthLib.Execution.Proofs.Transactions.EcdsaRetiredKept
 public import EthLib.Execution.Proofs.Transactions.Envelope
 public import EthLib.Execution.Proofs.Transactions.Failed
 public import EthLib.Execution.Proofs.Transactions.FirstFrame

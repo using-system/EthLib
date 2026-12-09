@@ -21,7 +21,7 @@ The write needs each code stored under the hash of an indicator to be an indicat
 
 That fails only for an explicit collision of Keccak-256.
 
-The statement over a whole transaction or block is not proved yet.
+A weaker property holds over whole blocks: the code stays neither empty nor an EIP-7702 indicator.
 
 [eip7851]: https://github.com/ethereum/EIPs/blob/2531ce094ea203db1999382143aa12b081b524e1/EIPS/eip-7851.md#specification
 -/
@@ -140,6 +140,12 @@ theorem ecdsaDisabled_writePendingCode {tx : TransactionState} {address : Addres
           obtain ⟨⟨delegate, rfl⟩, held, hheld⟩ := valid address codeHash hpend
           exact ⟨held, hheld, stored delegate held hheld⟩
   · exact ⟨code, hc, hd⟩
+
+/-- An account whose key is disabled has no ECDSA authority. -/
+theorem EcdsaDisabled.ecdsaRetired {tx : TransactionState} {address : Address}
+    (disabled : EcdsaDisabled tx address) : EcdsaRetired tx address := by
+  obtain ⟨code, hc, hd⟩ := disabled
+  exact ecdsaRetired_of_isEcdsaDisabledDelegation hc hd
 
 /-- An authorization that a disabled account signs keeps its code.
 

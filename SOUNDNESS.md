@@ -2077,7 +2077,20 @@ So every code hash that an account takes is written, empty or its own from befor
 SETSELFDELEGATE keeps every such account (`ecdsaDisabled_setselfdelegateStep`), and an authorization that such an account signs is skipped (`authorityAccepts_of_ecdsaDisabled`).
 The write of the pending code hashes keeps it too (`ecdsaDisabled_writePendingCode`), when each code stored under the hash of an indicator is an indicator (`IndicatorsStored`).
 That assumption fails only for an explicit collision of Keccak-256 with an indicator.
-The statement over a whole transaction or block is not proved yet.
+Over whole blocks, `Proofs/Blocks/EcdsaRetiredKept.lean` proves a weaker property of such an account.
+Its code stays neither empty nor an indicator of EIP-7702 (`EcdsaRetired`, `Proofs/Evm/Call/EcdsaRetired.lean`).
+The sender check of EIP-3607, the authorizations of EIP-7702 and ECRECOVER of EIP-8151 refuse every account with that property.
+The default code of EIP-8141 never runs for it either, since its code hash is not that of the empty code.
+From Hegotá, every call and every creation keeps it (`RetiredInvariant.processMessage`).
+So do every transaction, frame transaction of EIP-8141, system call and block (`RetiredInvariant.stateTransition`).
+`BlockChain.Reaches.ecdsaRetired` carries it to every state that a chain of such blocks reaches.
+The code of the account itself may run any instruction.
+A creation never goes to the account, and an authorization that it signs is skipped.
+SELFDESTRUCT deletes only accounts created in the transaction, and SETSELFDELEGATE gives the account only an indicator of EIP-7851.
+The proof assumes that the codes of the first state have their hashes, as in every real state.
+It also assumes that no indicator of EIP-7702 listed by a transaction collides with a code that it finds (`IndicatorsApartIn`).
+And it assumes that no indicator of EIP-7851 has the hash of the empty code (`IndicatorsNotEmpty`).
+Each of these fails only for an explicit collision of Keccak-256.
 An account changes its code when it is new or when its code hash changes; a code that the state held before the block, such as one of the genesis, is out of scope.
 `Logic.processCreateMessage_eq_ok` proves that a creation with no value and no precompile ends as its init code ends, then deposits.
 `Logic.meets_of_spec_create` proves that the runner of the interpreter meets `CreatesAs` for a specification of the init code.
